@@ -36,6 +36,7 @@ MOVE_HINT = (20, 30, 40, 70)
 CHECK = (229, 72, 77)
 
 PIECE_VALUES = {'p': 1, 'N': 3, 'B': 3, 'R': 5, 'Q': 9, 'K': 0}
+CAPTURE_HIDE_AT = 0.95  # animation progress at which the captured piece disappears
 PIECE_ORDER = {'Q': 0, 'R': 1, 'B': 2, 'N': 3, 'p': 4, 'K': 5}
 
 IMAGES = {}
@@ -153,7 +154,7 @@ def main():
                     if AIThinking:
                         moveFinderProcess.terminate()
                         AIThinking = False
-                    moveUndone = True
+                    moveUndone = False  # a fresh game: let the AI move if it plays white
 
         # AI move finder
         if not gameOver and not humanTurn and not moveUndone:
@@ -173,9 +174,9 @@ def main():
                 AIThinking = False
 
         if moveMade:
+            validMoves = gs.getValidMoves()  # also refreshes gs.inCheck for the side to move
             if animate:
                 animateMove(gs.moveLog[-1], screen, gs, clock)
-            validMoves = gs.getValidMoves()
             moveMade = False
             animate = False
             moveUndone = False
@@ -311,6 +312,11 @@ def capturedBy(gs, color):
     return sorted(pieces, key=lambda pc: PIECE_ORDER[pc[1]])
 
 
+def boardMaterial(gs, color):
+    """Total value of `color`'s pieces still on the board (counts promotions)."""
+    return sum(PIECE_VALUES[pc[1]] for row in gs.board for pc in row if pc[0] == color)
+
+
 def drawPlayerCard(screen, gs, rect, color, AIThinking):
     active = (gs.whiteToMove and color == 'w') or (not gs.whiteToMove and color == 'b')
     gameOver = gs.checkmate or gs.stalemate
@@ -342,9 +348,9 @@ def drawPlayerCard(screen, gs, rect, color, AIThinking):
     for pc in capturedBy(gs, color):
         screen.blit(MINI_IMAGES[pc], (x, y))
         x += 13
-    myMaterial = sum(PIECE_VALUES[pc[1]] for pc in capturedBy(gs, color))
+    myMaterial = boardMaterial(gs, color)
     other = 'b' if color == 'w' else 'w'
-    theirMaterial = sum(PIECE_VALUES[pc[1]] for pc in capturedBy(gs, other))
+    theirMaterial = boardMaterial(gs, other)
     if myMaterial > theirMaterial:
         adv = FONTS['small'].render("+" + str(myMaterial - theirMaterial), True, TEXT_MUTED)
         screen.blit(adv, (x + 12, y + 4))
@@ -379,7 +385,7 @@ def drawMoveLog(screen, gs, rect):
             label = FONTS['body'].render(str(move), True, TEXT)
             if isLatest:
                 pill = p.Rect(x - 6, y + 2, label.get_width() + 12, rowH - 4)
-                p.draw.rect(screen, (*ACCENT,), pill, border_radius=6)
+                p.draw.rect(screen, ACCENT, pill, border_radius=6)
                 label = FONTS['body'].render(str(move), True, BG)
             screen.blit(label, (x, y + 4))
 
@@ -427,7 +433,7 @@ def animateMove(move, screen, gs, clock):
         t = 1 - (1 - t) ** 3  # ease-out cubic
         drawGameState(screen, gs, [], (), hidden=(move.endRow, move.endCol))
         # draw captured piece where it stood until the mover arrives
-        if move.pieceCaptured != '--' and t < 0.95:
+        if move.pieceCaptured != '--' and t < CAPTURE_HIDE_AT:
             capRow = move.endRow
             if move.enPassant:
                 capRow = move.endRow + 1 if move.pieceCaptured[0] == 'b' else move.endRow - 1
